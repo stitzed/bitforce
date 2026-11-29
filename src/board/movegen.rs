@@ -17,12 +17,12 @@ fn push_pawn_moves<const PROMOTION: bool, D: PawnDirections>(
     target: Bitboard,
     offset: u8,
     is_capture: bool,
-    is_legal: impl Fn(Square, Square) -> bool,
+    pinned_rays: &[Bitboard; 64],
 ) {
     for sq in target {
         let from_square: Square = D::offset_square(sq, offset);
 
-        if !is_legal(from_square, sq) {
+        if !pinned_rays[usize::from(from_square)].contains(sq) {
             continue;
         }
 
@@ -286,7 +286,7 @@ impl ChessBoard {
         &self,
         pawn_bitboard: Bitboard,
         checker_ray: Bitboard,
-        is_legal: impl Fn(Square, Square) -> bool,
+        pinned_rays: &[Bitboard; 64],
         move_buffer: MoveBuffer<'_>,
     ) {
         let Some(ep_sq) = self.en_passant_square else { return };
@@ -309,7 +309,7 @@ impl ChessBoard {
             self.bitboard(Piece::new(!D::COLOR, Kind::Rook)) | self.bitboard(Piece::new(!D::COLOR, Kind::Queen));
 
         for attacker in attackers {
-            if !is_legal(attacker, ep_sq) {
+            if !pinned_rays[usize::from(attacker)].contains(ep_sq) {
                 continue;
             }
 
@@ -352,9 +352,7 @@ impl ChessBoard {
         let left_attacks: Bitboard = left_attacks_mask & opposite_bitboard & checker_ray;
         let right_attacks: Bitboard = right_attacks_mask & opposite_bitboard & checker_ray;
 
-        let is_legal = |from_sq, to_sq| pinned_rays[usize::from(from_sq)].contains(to_sq);
-
-        self.generate_en_passant_moves::<D>(pawn_bitboard, checker_ray, is_legal, move_buffer);
+        self.generate_en_passant_moves::<D>(pawn_bitboard, checker_ray, pinned_rays, move_buffer);
 
         // Quiet one push moves
         push_pawn_moves::<false, D>(
@@ -362,18 +360,24 @@ impl ChessBoard {
             legal_once_push & !D::PROMOTION_RANK,
             D::ONCE_PUSH_OFFSET,
             false,
-            is_legal,
+            pinned_rays,
         );
         push_pawn_moves::<true, D>(
             move_buffer,
             legal_once_push & D::PROMOTION_RANK,
             D::ONCE_PUSH_OFFSET,
             false,
-            is_legal,
+            pinned_rays,
         );
 
         // Quiet double push moves
-        push_pawn_moves::<false, D>(move_buffer, legal_double_push, D::DOUBLE_PUSH_OFFSET, false, is_legal);
+        push_pawn_moves::<false, D>(
+            move_buffer,
+            legal_double_push,
+            D::DOUBLE_PUSH_OFFSET,
+            false,
+            pinned_rays,
+        );
 
         // Left capture moves
         push_pawn_moves::<false, D>(
@@ -381,14 +385,14 @@ impl ChessBoard {
             left_attacks & !D::PROMOTION_RANK,
             D::LEFT_ATTACKS_OFFSET,
             true,
-            is_legal,
+            pinned_rays,
         );
         push_pawn_moves::<true, D>(
             move_buffer,
             left_attacks & D::PROMOTION_RANK,
             D::LEFT_ATTACKS_OFFSET,
             true,
-            is_legal,
+            pinned_rays,
         );
 
         // Right capture moves
@@ -397,14 +401,14 @@ impl ChessBoard {
             right_attacks & !D::PROMOTION_RANK,
             D::RIGHT_ATTACKS_OFFSET,
             true,
-            is_legal,
+            pinned_rays,
         );
         push_pawn_moves::<true, D>(
             move_buffer,
             right_attacks & D::PROMOTION_RANK,
             D::RIGHT_ATTACKS_OFFSET,
             true,
-            is_legal,
+            pinned_rays,
         );
     }
 
