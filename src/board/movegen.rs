@@ -117,7 +117,7 @@ impl ChessBoard {
         let diagonal_pinners: Bitboard = bishop_attacks & enemy_diagonal;
 
         for pinner in diagonal_pinners {
-            let squares_between: Bitboard = SQUARES_BETWEEN[usize::from(pinner)][usize::from(king_square)];
+            let squares_between: Bitboard = Bitboard::between_squares(pinner, king_square);
             let pinned_squares: Bitboard = squares_between & our_bitboard;
 
             if pinned_squares.count_squares() == 1 {
@@ -133,7 +133,7 @@ impl ChessBoard {
         let orthogonal_pinners: Bitboard = rook_attacks & enemy_orthogonal;
 
         for pinner in orthogonal_pinners {
-            let squares_between: Bitboard = SQUARES_BETWEEN[usize::from(pinner)][usize::from(king_square)];
+            let squares_between: Bitboard = Bitboard::between_squares(pinner, king_square);
             let pinned_squares: Bitboard = squares_between & our_bitboard;
 
             if pinned_squares.count_squares() == 1 {
@@ -233,7 +233,7 @@ impl ChessBoard {
             1 => {
                 let checker = checkers.first_square_unchecked();
 
-                SQUARES_BETWEEN[usize::from(checker)][usize::from(king_square)] | Bitboard::from(checker)
+                Bitboard::between_squares(checker, king_square) | Bitboard::from(checker)
             }
             _ => {
                 self.generate_king_moves(color, danger_squares, move_buffer);

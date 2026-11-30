@@ -6,7 +6,7 @@ use crate::square::Square;
 pub mod prelude {
     pub use crate::bitboard::{
         ANTI_DIAGONAL_LINES, BLACK_PAWN_ATTACKERS_MASKS, Bitboard, DIAGONAL_LINES, FILE_A, FILE_H, FILE_LINES,
-        KING_MASKS, KNIGHT_MASKS, PAWN_ATTACKERS_MASKS, RANKS_ATTACKS, SQUARES_BETWEEN, WHITE_PAWN_ATTACKERS_MASKS,
+        KING_MASKS, KNIGHT_MASKS, PAWN_ATTACKERS_MASKS, RANKS_ATTACKS, WHITE_PAWN_ATTACKERS_MASKS,
     };
 }
 
@@ -175,7 +175,7 @@ pub const ANTI_DIAGONAL_LINES: [Bitboard; 64] = generate_lines_masks((-1, 1), (1
 
 pub const RANKS_ATTACKS: [[u8; 8]; 256] = generate_ranks_attacks();
 
-pub static SQUARES_BETWEEN: [[Bitboard; 64]; 64] = {
+static SQUARES_BETWEEN: [[Bitboard; 64]; 64] = {
     let mut table: [[Bitboard; 64]; 64] = [[Bitboard::new(0); 64]; 64];
 
     let mut from: u8 = 0;
@@ -263,6 +263,11 @@ impl Bitboard {
     #[inline(always)]
     pub fn from_rank(rank: u8) -> Bitboard {
         Self(0xFF << (rank * 8))
+    }
+
+    #[inline(always)]
+    pub fn between_squares(from_square: Square, to_square: Square) -> Bitboard {
+        SQUARES_BETWEEN[usize::from(from_square)][usize::from(to_square)]
     }
 }
 
