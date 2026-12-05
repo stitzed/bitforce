@@ -108,6 +108,12 @@ impl CastlingFlags {
     }
 }
 
+impl From<CastlingFlags> for usize {
+    fn from(value: CastlingFlags) -> Self {
+        (value.0 & 0b1111) as usize
+    }
+}
+
 impl Display for CastlingFlags {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         if self.0 == 0 {
