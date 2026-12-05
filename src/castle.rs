@@ -6,12 +6,6 @@ use crate::errors::CastlingParseError;
 use crate::piece::Color;
 use crate::square::Square;
 
-#[derive(Clone, Copy)]
-pub struct CastlingXorMasks {
-    pub rook_mask: Bitboard,
-    pub king_mask: Bitboard,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum CastlingType {
@@ -22,18 +16,11 @@ pub enum CastlingType {
 impl CastlingType {
     pub const ALL_CASTLING_TYPES: [Self; 2] = [Self::Kingside, Self::Queenside];
 
-    const PATH_MASKS: [Bitboard; 2] = [Bitboard::new(0b0110_0000), Bitboard::new(0b1110)];
+    const KING_END: [Square; 2] = [Square::G1, Square::C1];
+    const ROOK_START: [Square; 2] = [Square::H1, Square::A1];
+    const ROOK_END: [Square; 2] = [Square::F1, Square::D1];
 
-    const XOR_MASKS: [CastlingXorMasks; 2] = [
-        CastlingXorMasks {
-            king_mask: Bitboard::new(0b0101_0000),
-            rook_mask: Bitboard::new(0b1010_0000),
-        },
-        CastlingXorMasks {
-            king_mask: Bitboard::new(0b0001_0100),
-            rook_mask: Bitboard::new(0b1001),
-        },
-    ];
+    const PATH_MASKS: [Bitboard; 2] = [Bitboard::new(0b0110_0000), Bitboard::new(0b1110)];
 
     const PASSED_SQUARES: [Square; 2] = [Square::F1, Square::D1];
 
@@ -50,18 +37,23 @@ impl CastlingType {
     }
 
     #[inline(always)]
-    pub fn xor_mask(self) -> CastlingXorMasks {
-        Self::XOR_MASKS[self as usize - 1]
-    }
-
-    #[inline(always)]
     pub fn passed_square(self) -> Square {
         Self::PASSED_SQUARES[self as usize - 1]
     }
 
     #[inline(always)]
+    pub fn king_end_square(self) -> Square {
+        Self::KING_END[self as usize - 1]
+    }
+
+    #[inline(always)]
     pub fn rook_start_square(self) -> Square {
-        (Bitboard::from(self.passed_square()) ^ self.xor_mask().rook_mask).first_square_unchecked()
+        Self::ROOK_START[self as usize - 1]
+    }
+
+    #[inline(always)]
+    pub fn rook_end_square(self) -> Square {
+        Self::ROOK_END[self as usize - 1]
     }
 }
 

@@ -487,8 +487,7 @@ impl ChessBoard {
                 continue;
             }
 
-            let mask: Bitboard = castle.xor_mask().king_mask << color_shift;
-            let to_square: Square = (king_bitboard ^ mask).first_square_unchecked();
+            let to_square: Square = castle.king_end_square() + color_shift;
 
             if danger_squares.contains(to_square) {
                 continue;

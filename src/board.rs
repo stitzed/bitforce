@@ -392,14 +392,9 @@ impl ChessBoard {
 
         if let Some(castling_type) = piece_move.castling_type() {
             let rook: Piece = Piece::new(target_piece_color, Kind::Rook);
-            let rook_mask: Bitboard = castling_type.xor_mask().rook_mask << color_shift;
 
-            self.bitboards[rook.to_index()] ^= rook_mask;
-            self.side_bitboards[target_piece_color as usize] ^= rook_mask;
-            self.all_pieces_bitboard ^= rook_mask;
-            *self.get_piece_at_mut(castling_type.passed_square() + color_shift) = Some(rook);
-
-            *self.get_piece_at_mut(castling_type.rook_start_square() + color_shift) = None;
+            self.clear_piece(rook, castling_type.rook_start_square() + color_shift);
+            self.set_piece(rook, castling_type.rook_end_square() + color_shift);
         }
 
         let undo_info: UndoInfo = UndoInfo {
@@ -468,14 +463,9 @@ impl ChessBoard {
 
         if let Some(castling_type) = piece_move.castling_type() {
             let rook: Piece = Piece::new(target_piece_color, Kind::Rook);
-            let rook_mask: Bitboard = castling_type.xor_mask().rook_mask << color_shift;
 
-            self.bitboards[rook.to_index()] ^= rook_mask;
-            self.side_bitboards[target_piece_color as usize] ^= rook_mask;
-            self.all_pieces_bitboard ^= rook_mask;
-            *self.get_piece_at_mut(castling_type.passed_square() + color_shift) = None;
-
-            *self.get_piece_at_mut(castling_type.rook_start_square() + color_shift) = Some(rook);
+            self.clear_piece(rook, castling_type.rook_end_square() + color_shift);
+            self.set_piece(rook, castling_type.rook_start_square() + color_shift);
         }
 
         self.castling_flags = undo_info.castling_flags;
