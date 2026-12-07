@@ -9,6 +9,7 @@ use crate::errors::FenParseError;
 use crate::piece::{Color, Kind, Piece};
 use crate::piece_move::Move;
 use crate::square::Square;
+use crate::zobrist::ZOBRIST_TABLE;
 
 pub mod movegen;
 
@@ -43,11 +44,12 @@ pub struct ChessBoard {
     side_bitboards: [Bitboard; 2],
     all_pieces_bitboard: Bitboard,
     undo_info_stack: Buffer<UndoInfo, MOVE_HISTORY_BUFFER_LEN>,
+    hash: u64,
 }
 
 impl ChessBoard {
     pub fn new() -> Self {
-        let mut board: [Option<Piece>; 64] = [None; 64];
+        let mut pieces: [Option<Piece>; 64] = [None; 64];
         let mut bitboards: [Bitboard; 12] = [Bitboard::default(); 12];
 
         for color in Color::ALL_COLORS {
@@ -65,7 +67,7 @@ impl ChessBoard {
                 bitboards[piece.to_index()] = bitboard;
 
                 for sq in bitboard {
-                    board[usize::from(sq)] = Some(piece);
+                    pieces[usize::from(sq)] = Some(piece);
                 }
             }
         }
@@ -75,19 +77,24 @@ impl ChessBoard {
 
         let side_bitboards: [Bitboard; 2] = [all_white_bitboard, all_black_bitboard];
 
-        Self {
+        let mut board: Self = Self {
             current_turn: Color::White,
             history_of_moves: Buffer::new(),
             castling_flags: CastlingFlags::new(true, true, true, true),
             en_passant_square: None,
             fifty_move_counter: 0,
             fullmove_number: 1,
-            board,
+            board: pieces,
             bitboards,
             side_bitboards,
             all_pieces_bitboard: all_white_bitboard | all_black_bitboard,
             undo_info_stack: Buffer::new(),
-        }
+            hash: 0,
+        };
+
+        board.hash = board.compute_hash();
+
+        board
     }
 
     pub fn from_fen<'a>(fen: &'a str) -> Result<Self, FenParseError<'a>> {
@@ -103,6 +110,7 @@ impl ChessBoard {
             side_bitboards: [Bitboard::default(); 2],
             all_pieces_bitboard: Bitboard::default(),
             undo_info_stack: Buffer::new(),
+            hash: 0,
         };
 
         let mut total_parts: u8 = 0;
@@ -154,6 +162,8 @@ impl ChessBoard {
         if total_parts != 6 {
             return Err(FenParseError::InvalidFormat);
         }
+
+        board.hash = board.compute_hash();
 
         Ok(board)
     }
@@ -309,6 +319,29 @@ impl ChessBoard {
         Ok(())
     }
 
+    pub fn compute_hash(&self) -> u64 {
+        let mut hash: u64 = 0;
+
+        for i in 0..64 {
+            let square = unsafe { Square::new_unchecked(i) };
+
+            let Some(piece) = self.get_piece_at(square) else {
+                continue;
+            };
+
+            hash ^= ZOBRIST_TABLE.pieces[piece.to_index()][usize::from(square)];
+        }
+
+        hash ^= self
+            .en_passant_square
+            .map_or(0, |sq| ZOBRIST_TABLE.en_passant[usize::from(sq)]);
+
+        hash ^= ZOBRIST_TABLE.castling[usize::from(self.castling_flags)];
+        hash ^= ZOBRIST_TABLE.side * self.current_turn as u64;
+
+        hash
+    }
+
     #[inline(always)]
     pub fn get_piece_at(&self, square: Square) -> Option<Piece> {
         unsafe { *self.board.get_unchecked(usize::from(square)) }
@@ -335,6 +368,7 @@ impl ChessBoard {
         self.side_bitboards[piece.color() as usize].set_square(square);
         self.all_pieces_bitboard.set_square(square);
         *self.get_piece_at_mut(square) = Some(piece);
+        self.hash ^= ZOBRIST_TABLE.pieces[piece.to_index()][usize::from(square)];
     }
 
     #[inline(always)]
@@ -343,6 +377,7 @@ impl ChessBoard {
         self.side_bitboards[piece.color() as usize].clear_square(square);
         self.all_pieces_bitboard.clear_square(square);
         *self.get_piece_at_mut(square) = None;
+        self.hash ^= ZOBRIST_TABLE.pieces[piece.to_index()][usize::from(square)];
     }
 
     pub fn make_move(&mut self, piece_move: Move) {
@@ -352,6 +387,11 @@ impl ChessBoard {
         let target_piece: Piece = self.get_piece_at(from_square).expect("from_square should be non-empty");
         let target_piece_color: Color = target_piece.color();
         let color_shift: u8 = target_piece_color.shift();
+
+        self.hash ^= self
+            .en_passant_square
+            .map_or(0, |sq| ZOBRIST_TABLE.en_passant[usize::from(sq)]);
+
         let en_passant_square: Square = match target_piece_color {
             Color::White => to_square - 8,
             Color::Black => to_square + 8,
@@ -406,11 +446,18 @@ impl ChessBoard {
 
         self.undo_info_stack.push(undo_info);
 
+        self.hash ^= ZOBRIST_TABLE.castling[usize::from(self.castling_flags)];
         self.castling_flags.clear_rights_for_move(from_square, to_square);
+        self.hash ^= ZOBRIST_TABLE.castling[usize::from(self.castling_flags)];
 
         let is_double_push: bool =
             target_piece.kind() == Kind::Pawn && u8::from(to_square) ^ u8::from(from_square) == 16;
+
         self.en_passant_square = is_double_push.then_some(en_passant_square);
+
+        if is_double_push {
+            self.hash ^= ZOBRIST_TABLE.en_passant[usize::from(en_passant_square)]
+        }
 
         let reset_mask: bool = !(target_piece.kind() == Kind::Pawn || piece_move.is_capture());
         self.fifty_move_counter = (self.fifty_move_counter + 1) * reset_mask as u8;
@@ -418,9 +465,11 @@ impl ChessBoard {
         self.fullmove_number += self.current_turn as u16;
 
         self.current_turn = !self.current_turn;
+        self.hash ^= ZOBRIST_TABLE.side;
         self.history_of_moves.push(piece_move);
 
-        debug_assert!(self.is_synchronized())
+        debug_assert!(self.is_synchronized());
+        debug_assert_eq!(self.hash, self.compute_hash())
     }
 
     pub fn unmake_move(&mut self) {
@@ -468,14 +517,26 @@ impl ChessBoard {
             self.set_piece(rook, castling_type.rook_start_square() + color_shift);
         }
 
+        self.hash ^= ZOBRIST_TABLE.castling[usize::from(self.castling_flags)];
         self.castling_flags = undo_info.castling_flags;
+        self.hash ^= ZOBRIST_TABLE.castling[usize::from(self.castling_flags)];
+
+        self.hash ^= self
+            .en_passant_square
+            .map_or(0, |sq| ZOBRIST_TABLE.en_passant[usize::from(sq)]);
         self.en_passant_square = undo_info.en_passant_square;
+        self.hash ^= self
+            .en_passant_square
+            .map_or(0, |sq| ZOBRIST_TABLE.en_passant[usize::from(sq)]);
+
         self.fifty_move_counter = undo_info.fifty_move_counter;
 
         self.current_turn = !self.current_turn;
+        self.hash ^= ZOBRIST_TABLE.side;
         self.fullmove_number -= self.current_turn as u16;
 
-        debug_assert!(self.is_synchronized())
+        debug_assert!(self.is_synchronized());
+        debug_assert_eq!(self.hash, self.compute_hash())
     }
 
     pub fn is_synchronized(&self) -> bool {
