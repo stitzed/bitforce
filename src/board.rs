@@ -1,5 +1,5 @@
-use core::fmt::{Display, Write};
-use core::str::FromStr;
+use std::fmt::{Display, Write};
+use std::str::FromStr;
 
 use primitive_buffer::Buffer;
 
@@ -240,7 +240,7 @@ impl ChessBoard {
         Ok(())
     }
 
-    pub fn to_fen<W: Write>(&self, dest: &mut W) -> core::fmt::Result {
+    pub fn to_fen<W: Write>(&self, dest: &mut W) -> std::fmt::Result {
         let mut is_first_row: bool = true;
 
         for row in self.board.chunks(8).rev() {
@@ -599,7 +599,7 @@ impl ChessBoard {
 }
 
 impl Display for ChessBoard {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for row in (0..8).rev() {
             for col in 0..8 {
                 let index: u8 = row * 8 + col;

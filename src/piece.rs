@@ -1,4 +1,4 @@
-use core::ops::Not;
+use std::ops::Not;
 
 use crate::bitboard::{Bitboard, RANK_1, RANK_3, RANK_6, RANK_8};
 use crate::square::Square;
