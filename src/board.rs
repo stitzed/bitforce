@@ -319,7 +319,7 @@ impl ChessBoard {
         Ok(())
     }
 
-    pub fn compute_hash(&self) -> u64 {
+    fn compute_hash(&self) -> u64 {
         let mut hash: u64 = 0;
 
         for i in 0..64 {
@@ -378,6 +378,11 @@ impl ChessBoard {
         self.all_pieces_bitboard.clear_square(square);
         *self.get_piece_at_mut(square) = None;
         self.hash ^= ZOBRIST_TABLE.pieces[piece.to_index()][usize::from(square)];
+    }
+
+    #[inline(always)]
+    pub fn hash(&self) -> u64 {
+        self.hash
     }
 
     pub fn make_move(&mut self, piece_move: Move) {
