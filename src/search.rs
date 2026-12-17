@@ -6,6 +6,7 @@ use crate::piece_move::Move;
 
 const INFINITY: i32 = 64_000;
 const MATE_SCORE: i32 = 32_000;
+
 pub struct Search {
     start_depth: u8,
 }
@@ -26,7 +27,7 @@ impl Search {
 
         for mv in moves {
             board.make_move(*mv);
-            let score = -self.alpha_beta(board, self.start_depth - 1, -INFINITY, -alpha);
+            let score: i32 = -self.alpha_beta(board, self.start_depth - 1, -INFINITY, -alpha);
             board.unmake_move();
 
             if score > best_score {
@@ -34,9 +35,7 @@ impl Search {
                 best_move = Some(*mv);
             }
 
-            if score > alpha {
-                alpha = score;
-            }
+            alpha = score.max(alpha);
         }
 
         best_move
@@ -58,20 +57,15 @@ impl Search {
             };
         }
 
-        let mut best_score: i32 = i32::MIN;
+        let mut best_score: i32 = -INFINITY;
 
         for mv in moves {
             board.make_move(*mv);
             let score: i32 = -self.alpha_beta(board, depth - 1, -beta, -alpha);
             board.unmake_move();
 
-            if score > best_score {
-                best_score = score
-            }
-
-            if best_score > alpha {
-                alpha = best_score
-            }
+            best_score = score.max(best_score);
+            alpha = best_score.max(alpha);
 
             if alpha >= beta {
                 break;
