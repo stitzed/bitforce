@@ -217,7 +217,7 @@ impl ChessBoard {
         checkers
     }
 
-    pub fn generate_legal_moves<'a>(&self, color: Color, move_buffer: MoveBuffer<'a>) -> &'a [Move] {
+    pub fn generate_legal_moves<'a>(&self, color: Color, move_buffer: MoveBuffer<'a>) {
         let knight_attacks = attacks::get_knight_attacks;
         let bishop_attacks = |sq| attacks::get_bishop_attacks(sq, self.all_pieces_bitboard);
         let rook_attacks = |sq| attacks::get_rook_attacks(sq, self.all_pieces_bitboard);
@@ -237,7 +237,7 @@ impl ChessBoard {
             }
             _ => {
                 self.generate_king_moves(color, danger_squares, move_buffer);
-                return move_buffer.as_slice();
+                return;
             }
         };
 
@@ -261,8 +261,6 @@ impl ChessBoard {
                 Kind::King => self.generate_king_moves(color, danger_squares, move_buffer),
             }
         }
-
-        move_buffer.as_slice()
     }
 
     fn generate_pawn_moves(

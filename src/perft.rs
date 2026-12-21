@@ -1,4 +1,4 @@
-use primitive_buffer::Buffer;
+use primitive_buffer::{Buffer, buf};
 
 use crate::board::ChessBoard;
 use crate::board::movegen::MOVE_BUFFER_LEN;
@@ -10,14 +10,14 @@ pub fn perft(board: &mut ChessBoard, depth: u8) -> u64 {
     }
 
     let mut nodes: u64 = 0;
-    let mut buf: Buffer<Move, MOVE_BUFFER_LEN> = Buffer::new();
-    let moves: &[Move] = board.generate_legal_moves(board.current_turn(), &mut buf);
+    let mut moves: Buffer<Move, MOVE_BUFFER_LEN> = buf![];
+    board.generate_legal_moves(board.current_turn(), &mut moves);
 
     if depth == 1 {
         return moves.len() as u64;
     }
 
-    for &mv in moves {
+    for mv in moves {
         board.make_move(mv);
         nodes += perft(board, depth - 1);
         board.unmake_move();
@@ -31,10 +31,10 @@ pub fn perft_divide<F: FnMut(Move, u64)>(board: &mut ChessBoard, depth: u8, mut 
     }
 
     let mut total: u64 = 0;
-    let mut buf: Buffer<Move, MOVE_BUFFER_LEN> = Buffer::new();
-    let moves: &[Move] = board.generate_legal_moves(board.current_turn(), &mut buf);
+    let mut moves: Buffer<Move, MOVE_BUFFER_LEN> = buf![];
+    board.generate_legal_moves(board.current_turn(), &mut moves);
 
-    for &mv in moves {
+    for mv in moves {
         board.make_move(mv);
         let nodes: u64 = perft(board, depth - 1);
         board.unmake_move();

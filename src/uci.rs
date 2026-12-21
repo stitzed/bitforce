@@ -10,7 +10,7 @@ use bitforce::piece_move::Move;
 use bitforce::search::Search;
 use bitforce::square::Square;
 use bitforce::transposition_table::TranspositionTable;
-use primitive_buffer::Buffer;
+use primitive_buffer::{Buffer, buf};
 
 const ENGINE_NAME: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
 
@@ -160,16 +160,16 @@ impl<W: Write> UciProtocol<W> {
         }
     }
 
-    fn build_board(fen: Option<&str>, moves: &str) -> Option<ChessBoard> {
+    fn build_board(fen: Option<&str>, moves_string: &str) -> Option<ChessBoard> {
         let mut board: ChessBoard = match fen {
             Some(fen) => ChessBoard::from_fen(fen).ok()?,
             None => ChessBoard::new(),
         };
 
-        let mut buffer: Buffer<Move, 256> = Buffer::new();
+        let mut moves: Buffer<Move, 256> = buf![];
 
-        for mv in moves.split_whitespace() {
-            buffer.clear();
+        for mv in moves_string.split_whitespace() {
+            moves.clear();
 
             let from_square: Square = mv.get(0..=1).and_then(|sq| Square::from_str(sq).ok())?;
             let to_square: Square = mv.get(2..=3).and_then(|sq| Square::from_str(sq).ok())?;
@@ -183,7 +183,7 @@ impl<W: Write> UciProtocol<W> {
                 None => None,
             };
 
-            let moves: &[Move] = board.generate_legal_moves(board.current_turn(), &mut buffer);
+            board.generate_legal_moves(board.current_turn(), &mut moves);
 
             let legal_move: Option<&Move> = moves.iter().find(|&m| {
                 m.from_square() == from_square && m.to_square() == to_square && m.promotion_type() == promotion_type

@@ -1,4 +1,4 @@
-use primitive_buffer::Buffer;
+use primitive_buffer::{Buffer, buf};
 
 use crate::board::ChessBoard;
 use crate::eval::{ClassicEval, Evaluable};
@@ -22,8 +22,8 @@ impl<'a> Search<'a> {
     }
 
     pub fn find_best_move(&mut self, board: &mut ChessBoard) -> Option<Move> {
-        let mut buf: Buffer<Move, 256> = Buffer::new();
-        let moves: &[Move] = board.generate_legal_moves(board.current_turn(), &mut buf);
+        let mut moves: Buffer<Move, 256> = buf![];
+        board.generate_legal_moves(board.current_turn(), &mut moves);
 
         let mut best_score: i32 = i32::MIN;
         let mut best_move: Option<Move> = None;
@@ -31,13 +31,13 @@ impl<'a> Search<'a> {
         let mut alpha: i32 = -INFINITY;
 
         for mv in moves {
-            board.make_move(*mv);
+            board.make_move(mv);
             let score: i32 = -self.alpha_beta(board, self.start_depth - 1, -INFINITY, -alpha);
             board.unmake_move();
 
             if score > best_score {
                 best_score = score;
-                best_move = Some(*mv);
+                best_move = Some(mv);
             }
 
             alpha = score.max(alpha);
@@ -53,7 +53,7 @@ impl<'a> Search<'a> {
 
         let alpha_original: i32 = alpha;
 
-        let mut moves: Buffer<Move, 256> = Buffer::new();
+        let mut moves: Buffer<Move, 256> = buf![];
         board.generate_legal_moves(board.current_turn(), &mut moves);
 
         if moves.is_empty() {
