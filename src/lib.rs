@@ -8,4 +8,5 @@ pub mod piece;
 pub mod piece_move;
 pub mod search;
 pub mod square;
+pub mod transposition_table;
 pub mod zobrist;
