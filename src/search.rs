@@ -3,20 +3,25 @@ use primitive_buffer::Buffer;
 use crate::board::ChessBoard;
 use crate::eval::{ClassicEval, Evaluable};
 use crate::piece_move::Move;
+use crate::transposition_table::{Bound, TTEntry, TranspositionTable};
 
 const INFINITY: i32 = 64_000;
 const MATE_SCORE: i32 = 32_000;
 
-pub struct Search {
+pub struct Search<'a> {
     start_depth: u8,
+    transposition_table: &'a mut TranspositionTable,
 }
 
-impl Search {
-    pub fn new(start_depth: u8) -> Self {
-        Self { start_depth }
+impl<'a> Search<'a> {
+    pub fn new(start_depth: u8, tt: &'a mut TranspositionTable) -> Self {
+        Self {
+            start_depth,
+            transposition_table: tt,
+        }
     }
 
-    pub fn find_best_move(&self, board: &mut ChessBoard) -> Option<Move> {
+    pub fn find_best_move(&mut self, board: &mut ChessBoard) -> Option<Move> {
         let mut buf: Buffer<Move, 256> = Buffer::new();
         let moves: &[Move] = board.generate_legal_moves(board.current_turn(), &mut buf);
 
@@ -41,13 +46,15 @@ impl Search {
         best_move
     }
 
-    fn alpha_beta(&self, board: &mut ChessBoard, depth: u8, mut alpha: i32, beta: i32) -> i32 {
+    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> i32 {
         if depth == 0 {
             return ClassicEval::eval(board);
         }
 
-        let mut buf: Buffer<Move, 256> = Buffer::new();
-        let moves: &[Move] = board.generate_legal_moves(board.current_turn(), &mut buf);
+        let alpha_original: i32 = alpha;
+
+        let mut moves: Buffer<Move, 256> = Buffer::new();
+        board.generate_legal_moves(board.current_turn(), &mut moves);
 
         if moves.is_empty() {
             return if board.is_in_check(board.current_turn()) {
@@ -57,20 +64,65 @@ impl Search {
             };
         }
 
+        if let Some(entry) = self.transposition_table.probe(board.hash()) {
+            if entry.depth >= depth {
+                match entry.bound {
+                    Some(Bound::Lower) => alpha = alpha.max(entry.score),
+                    Some(Bound::Upper) => beta = beta.min(entry.score),
+                    None => {
+                        return entry.score;
+                    }
+                }
+
+                if alpha >= beta {
+                    return entry.score;
+                }
+            }
+
+            let best_move_index: Option<usize> = entry.best_move.and_then(|bm| moves.iter().position(|&m| m == bm));
+
+            if let Some(i) = best_move_index {
+                moves.swap(0, i);
+            }
+        }
+
         let mut best_score: i32 = -INFINITY;
+        let mut best_move: Option<Move> = None;
 
         for mv in moves {
-            board.make_move(*mv);
+            board.make_move(mv);
             let score: i32 = -self.alpha_beta(board, depth - 1, -beta, -alpha);
             board.unmake_move();
 
-            best_score = score.max(best_score);
+            if score > best_score {
+                best_score = score;
+                best_move = Some(mv);
+            }
+
             alpha = best_score.max(alpha);
 
             if alpha >= beta {
                 break;
             }
         }
+
+        let bound: Option<Bound> = if best_score <= alpha_original {
+            Some(Bound::Upper)
+        } else if best_score >= beta {
+            Some(Bound::Lower)
+        } else {
+            None
+        };
+
+        let entry: TTEntry = TTEntry::new(
+            board.hash(),
+            depth,
+            bound,
+            best_score,
+            if bound == Some(Bound::Upper) { None } else { best_move },
+        );
+
+        self.transposition_table[board.hash()] = entry;
 
         best_score
     }

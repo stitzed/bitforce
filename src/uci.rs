@@ -9,6 +9,7 @@ use bitforce::piece::Kind;
 use bitforce::piece_move::Move;
 use bitforce::search::Search;
 use bitforce::square::Square;
+use bitforce::transposition_table::TranspositionTable;
 use primitive_buffer::Buffer;
 
 const ENGINE_NAME: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
@@ -75,6 +76,7 @@ impl<'a> UciCommand<'a> {
 pub struct UciProtocol<W: Write> {
     board: ChessBoard,
     out: W,
+    transposition_table: TranspositionTable,
 }
 
 impl<W: Write> UciProtocol<W> {
@@ -82,6 +84,7 @@ impl<W: Write> UciProtocol<W> {
         Self {
             board: ChessBoard::new(),
             out,
+            transposition_table: TranspositionTable::new(512),
         }
     }
 
@@ -141,7 +144,10 @@ impl<W: Write> UciProtocol<W> {
                     println!("info string time {ms} nps {nps}")
                 }
                 GoCommand::Search(params) => {
-                    let search: Search = Search::new(params.depth.map(|d| d.get()).unwrap_or(6));
+                    let mut search: Search = Search::new(
+                        params.depth.map(|d| d.get()).unwrap_or(6),
+                        &mut self.transposition_table,
+                    );
                     let best_move: Option<Move> = search.find_best_move(&mut self.board);
 
                     match best_move {
