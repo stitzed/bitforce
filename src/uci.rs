@@ -1,5 +1,4 @@
 use std::io::{self, Write};
-use std::num::NonZeroU8;
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
@@ -23,12 +22,12 @@ pub enum UciCommand<'a> {
 }
 
 pub enum GoCommand {
-    Perft(Option<NonZeroU8>),
+    Perft(Option<u8>),
     Search(GoParams),
 }
 
 pub struct GoParams {
-    depth: Option<NonZeroU8>,
+    depth: Option<u8>,
 }
 
 impl<'a> UciCommand<'a> {
@@ -56,11 +55,11 @@ impl<'a> UciCommand<'a> {
             }
             "go" => match args.next() {
                 Some("depth") => {
-                    let depth: Option<NonZeroU8> = args.next().and_then(|d| NonZeroU8::from_str(d).ok());
+                    let depth: Option<u8> = args.next().and_then(|d| d.parse().ok());
                     Some(Self::Go(GoCommand::Search(GoParams { depth })))
                 }
                 Some("perft") => {
-                    let depth: Option<NonZeroU8> = args.next().and_then(|d| NonZeroU8::from_str(d).ok());
+                    let depth: Option<u8> = args.next().and_then(|d| d.parse().ok());
                     Some(Self::Go(GoCommand::Perft(depth)))
                 }
                 _ => None,
@@ -131,7 +130,7 @@ impl<W: Write> UciProtocol<W> {
             UciCommand::Go(command) => match command {
                 GoCommand::Perft(depth) => {
                     let start: Instant = Instant::now();
-                    let d: u8 = depth.map(|d| d.get()).unwrap_or(6);
+                    let d: u8 = depth.unwrap_or(6);
                     let total_nodes: u64 = perft_divide(&mut self.board, d, |mv, n| println!("{mv}: {n}"));
                     let elapsed: Duration = start.elapsed();
 
@@ -144,10 +143,7 @@ impl<W: Write> UciProtocol<W> {
                     println!("info string time {ms} nps {nps}")
                 }
                 GoCommand::Search(params) => {
-                    let mut search: Search = Search::new(
-                        params.depth.map(|d| d.get()).unwrap_or(6),
-                        &mut self.transposition_table,
-                    );
+                    let mut search: Search = Search::new(params.depth.unwrap_or(6), &mut self.transposition_table);
                     let best_move: Option<Move> = search.find_best_move(&mut self.board);
 
                     match best_move {
