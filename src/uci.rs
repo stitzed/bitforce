@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use bitforce::board::ChessBoard;
 use bitforce::perft::perft_divide;
-use bitforce::piece::Kind;
+use bitforce::piece::{Color, Kind};
 use bitforce::piece_move::Move;
 use bitforce::search::Search;
 use bitforce::square::Square;
@@ -12,6 +12,7 @@ use bitforce::transposition_table::TranspositionTable;
 use primitive_buffer::{Buffer, buf};
 
 const ENGINE_NAME: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
+const DEFAULT_DEPTH: u8 = 8;
 
 pub enum UciCommand<'a> {
     Uci,
@@ -26,8 +27,14 @@ pub enum GoCommand {
     Search(GoParams),
 }
 
+#[derive(Default)]
 pub struct GoParams {
     depth: Option<u8>,
+    white_time: Option<u32>,
+    black_time: Option<u32>,
+    white_increment: Option<u32>,
+    black_increment: Option<u32>,
+    move_time: Option<u32>,
 }
 
 impl<'a> UciCommand<'a> {
@@ -53,17 +60,30 @@ impl<'a> UciCommand<'a> {
 
                 Some(Self::Position { fen, moves })
             }
-            "go" => match args.next() {
-                Some("depth") => {
-                    let depth: Option<u8> = args.next().and_then(|d| d.parse().ok());
-                    Some(Self::Go(GoCommand::Search(GoParams { depth })))
+            "go" => {
+                let mut go_params: GoParams = GoParams::default();
+
+                while let Some(token) = args.next() {
+                    match token {
+                        "depth" => go_params.depth = args.next().and_then(|d| d.parse().ok()),
+                        "wtime" => go_params.white_time = args.next().and_then(|d| d.parse().ok()),
+                        "btime" => go_params.black_time = args.next().and_then(|d| d.parse().ok()),
+                        "winc" => go_params.white_increment = args.next().and_then(|d| d.parse().ok()),
+                        "binc" => go_params.black_increment = args.next().and_then(|d| d.parse().ok()),
+                        "movetime" => go_params.move_time = args.next().and_then(|d| d.parse().ok()),
+
+                        "perft" => {
+                            let depth: Option<u8> = args.next().and_then(|d| d.parse().ok());
+                            let perft: GoCommand = GoCommand::Perft(depth);
+                            return Some(Self::Go(perft));
+                        }
+                        _ => {}
+                    }
                 }
-                Some("perft") => {
-                    let depth: Option<u8> = args.next().and_then(|d| d.parse().ok());
-                    Some(Self::Go(GoCommand::Perft(depth)))
-                }
-                _ => None,
-            },
+
+                let search: GoCommand = GoCommand::Search(go_params);
+                Some(Self::Go(search))
+            }
             "quit" => Some(Self::Quit),
             _ => None,
         };
@@ -130,7 +150,7 @@ impl<W: Write> UciProtocol<W> {
             UciCommand::Go(command) => match command {
                 GoCommand::Perft(depth) => {
                     let start: Instant = Instant::now();
-                    let d: u8 = depth.unwrap_or(6);
+                    let d: u8 = depth.unwrap_or(DEFAULT_DEPTH);
                     let total_nodes: u64 = perft_divide(&mut self.board, d, |mv, n| println!("{mv}: {n}"));
                     let elapsed: Duration = start.elapsed();
 
@@ -143,8 +163,21 @@ impl<W: Write> UciProtocol<W> {
                     println!("info string time {ms} nps {nps}")
                 }
                 GoCommand::Search(params) => {
-                    let mut search: Search = Search::new(params.depth.unwrap_or(6), &mut self.transposition_table);
-                    let best_move: Option<Move> = search.find_best_move(&mut self.board);
+                    let mut search: Search =
+                        Search::new(params.depth.unwrap_or(DEFAULT_DEPTH), &mut self.transposition_table);
+
+                    let (time, increment) = match self.board.current_turn() {
+                        Color::White => (params.white_time, params.white_increment),
+                        Color::Black => (params.black_time, params.black_increment),
+                    };
+
+                    let time_budget: u32 = match (params.move_time, time, increment) {
+                        (Some(move_time), _, _) => move_time.saturating_sub(30),
+                        (None, Some(time), increment) => time / 20 + increment.unwrap_or(0) / 2,
+                        (None, None, _) => u32::MAX,
+                    };
+
+                    let best_move: Option<Move> = search.find_best_move(&mut self.board, time_budget);
 
                     match best_move {
                         Some(mv) => self.send(&format!("bestmove {mv}")),

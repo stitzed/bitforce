@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use primitive_buffer::{Buffer, buf};
 
 use crate::board::ChessBoard;
@@ -11,6 +13,10 @@ const MATE_SCORE: i32 = 32_000;
 pub struct Search<'a> {
     start_depth: u8,
     transposition_table: &'a mut TranspositionTable,
+    nodes: u64,
+    time_budget: u32,
+    start: Instant,
+    stopped: bool,
 }
 
 impl<'a> Search<'a> {
@@ -18,10 +24,17 @@ impl<'a> Search<'a> {
         Self {
             start_depth,
             transposition_table: tt,
+            nodes: 0,
+            time_budget: 0,
+            start: Instant::now(),
+            stopped: false,
         }
     }
 
-    pub fn find_best_move(&mut self, board: &mut ChessBoard) -> Option<Move> {
+    pub fn find_best_move(&mut self, board: &mut ChessBoard, time_budget: u32) -> Option<Move> {
+        self.start = Instant::now();
+        self.time_budget = time_budget;
+
         let mut moves: Buffer<Move, 256> = buf![];
         board.generate_legal_moves(board.current_turn(), &mut moves);
 
@@ -35,6 +48,10 @@ impl<'a> Search<'a> {
             let score: i32 = -self.alpha_beta(board, self.start_depth - 1, -INFINITY, -alpha);
             board.unmake_move();
 
+            if self.stopped {
+                break;
+            }
+
             if score > best_score {
                 best_score = score;
                 best_move = Some(mv);
@@ -47,6 +64,16 @@ impl<'a> Search<'a> {
     }
 
     fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> i32 {
+        self.nodes += 1;
+
+        if self.nodes.is_multiple_of(2048) && self.start.elapsed().as_millis() >= self.time_budget as u128 {
+            self.stopped = true;
+        }
+
+        if self.stopped {
+            return 0;
+        }
+
         if depth == 0 {
             return ClassicEval::eval(board);
         }
@@ -93,6 +120,10 @@ impl<'a> Search<'a> {
             board.make_move(mv);
             let score: i32 = -self.alpha_beta(board, depth - 1, -beta, -alpha);
             board.unmake_move();
+
+            if self.stopped {
+                return 0;
+            }
 
             if score > best_score {
                 best_score = score;
