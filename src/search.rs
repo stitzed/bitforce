@@ -38,26 +38,40 @@ impl<'a> Search<'a> {
         let mut moves: Buffer<Move, 256> = buf![];
         board.generate_legal_moves(board.current_turn(), &mut moves);
 
-        let mut best_score: i32 = i32::MIN;
         let mut best_move: Option<Move> = None;
 
-        let mut alpha: i32 = -INFINITY;
+        for d in 1..=self.start_depth {
+            let best_move_index: Option<usize> = best_move.and_then(|bm| moves.iter().position(|&m| m == bm));
 
-        for mv in moves {
-            board.make_move(mv);
-            let score: i32 = -self.alpha_beta(board, self.start_depth - 1, -INFINITY, -alpha);
-            board.unmake_move();
-
-            if self.stopped {
-                break;
+            if let Some(i) = best_move_index {
+                moves.swap(0, i);
             }
 
-            if score > best_score {
-                best_score = score;
-                best_move = Some(mv);
+            let mut best_score: i32 = i32::MIN;
+            let mut alpha: i32 = -INFINITY;
+
+            let mut iteration_best_move: Option<Move> = None;
+
+            for mv in moves {
+                board.make_move(mv);
+                let score: i32 = -self.alpha_beta(board, d - 1, -INFINITY, -alpha);
+                board.unmake_move();
+
+                if self.stopped {
+                    break;
+                }
+
+                if score > best_score {
+                    best_score = score;
+                    iteration_best_move = Some(mv);
+                }
+
+                alpha = score.max(alpha);
             }
 
-            alpha = score.max(alpha);
+            if iteration_best_move.is_some() {
+                best_move = iteration_best_move
+            }
         }
 
         best_move
