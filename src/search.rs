@@ -54,12 +54,12 @@ impl<'a> Search<'a> {
 
             for mv in moves {
                 board.make_move(mv);
-                let score: i32 = -self.alpha_beta(board, d - 1, -INFINITY, -alpha);
+                let maybe_score: Option<i32> = self.alpha_beta(board, d - 1, -INFINITY, -alpha);
                 board.unmake_move();
 
-                if self.stopped {
+                let Some(score) = maybe_score.map(|s| -s) else {
                     break;
-                }
+                };
 
                 if score > best_score {
                     best_score = score;
@@ -72,12 +72,16 @@ impl<'a> Search<'a> {
             if iteration_best_move.is_some() {
                 best_move = iteration_best_move
             }
+
+            if self.stopped {
+                break;
+            }
         }
 
         best_move
     }
 
-    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> i32 {
+    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> Option<i32> {
         self.nodes += 1;
 
         if self.nodes.is_multiple_of(2048) && self.start.elapsed().as_millis() >= self.time_budget as u128 {
@@ -85,11 +89,11 @@ impl<'a> Search<'a> {
         }
 
         if self.stopped {
-            return 0;
+            return None;
         }
 
         if depth == 0 {
-            return ClassicEval::eval(board);
+            return Some(ClassicEval::eval(board));
         }
 
         let alpha_original: i32 = alpha;
@@ -99,9 +103,9 @@ impl<'a> Search<'a> {
 
         if moves.is_empty() {
             return if board.is_in_check(board.current_turn()) {
-                -MATE_SCORE + (self.start_depth - depth) as i32
+                Some(-MATE_SCORE + (self.start_depth - depth) as i32)
             } else {
-                0
+                Some(0)
             };
         }
 
@@ -111,12 +115,12 @@ impl<'a> Search<'a> {
                     Some(Bound::Lower) => alpha = alpha.max(entry.score),
                     Some(Bound::Upper) => beta = beta.min(entry.score),
                     None => {
-                        return entry.score;
+                        return Some(entry.score);
                     }
                 }
 
                 if alpha >= beta {
-                    return entry.score;
+                    return Some(entry.score);
                 }
             }
 
@@ -132,12 +136,10 @@ impl<'a> Search<'a> {
 
         for mv in moves {
             board.make_move(mv);
-            let score: i32 = -self.alpha_beta(board, depth - 1, -beta, -alpha);
+            let maybe_score: Option<i32> = self.alpha_beta(board, depth - 1, -beta, -alpha);
             board.unmake_move();
 
-            if self.stopped {
-                return 0;
-            }
+            let score: i32 = -maybe_score?;
 
             if score > best_score {
                 best_score = score;
@@ -169,6 +171,6 @@ impl<'a> Search<'a> {
 
         self.transposition_table[board.hash()] = entry;
 
-        best_score
+        Some(best_score)
     }
 }
