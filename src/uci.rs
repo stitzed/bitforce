@@ -12,7 +12,7 @@ use bitforce::transposition_table::TranspositionTable;
 use primitive_buffer::{Buffer, buf};
 
 const ENGINE_NAME: &str = concat!(env!("CARGO_PKG_NAME"), " v", env!("CARGO_PKG_VERSION"));
-const DEFAULT_DEPTH: u8 = 8;
+const MAX_DEPTH: u8 = 64;
 
 pub enum UciCommand<'a> {
     Uci,
@@ -150,7 +150,7 @@ impl<W: Write> UciProtocol<W> {
             UciCommand::Go(command) => match command {
                 GoCommand::Perft(depth) => {
                     let start: Instant = Instant::now();
-                    let d: u8 = depth.unwrap_or(DEFAULT_DEPTH);
+                    let d: u8 = depth.unwrap_or(MAX_DEPTH);
                     let total_nodes: u64 = perft_divide(&mut self.board, d, |mv, n| println!("{mv}: {n}"));
                     let elapsed: Duration = start.elapsed();
 
@@ -164,7 +164,7 @@ impl<W: Write> UciProtocol<W> {
                 }
                 GoCommand::Search(params) => {
                     let mut search: Search =
-                        Search::new(params.depth.unwrap_or(DEFAULT_DEPTH), &mut self.transposition_table);
+                        Search::new(params.depth.unwrap_or(MAX_DEPTH), &mut self.transposition_table);
 
                     let (time, increment) = match self.board.current_turn() {
                         Color::White => (params.white_time, params.white_increment),
