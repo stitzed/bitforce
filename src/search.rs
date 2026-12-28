@@ -40,7 +40,7 @@ impl<'a> Search<'a> {
 
         let mut best_move: Option<Move> = None;
 
-        for d in 1..=self.start_depth {
+        'deepening: for d in 1..=self.start_depth {
             let best_move_index: Option<usize> = best_move.and_then(|bm| moves.iter().position(|&m| m == bm));
 
             if let Some(i) = best_move_index {
@@ -50,31 +50,21 @@ impl<'a> Search<'a> {
             let mut best_score: i32 = i32::MIN;
             let mut alpha: i32 = -INFINITY;
 
-            let mut iteration_best_move: Option<Move> = None;
-
             for mv in moves {
                 board.make_move(mv);
                 let maybe_score: Option<i32> = self.alpha_beta(board, d - 1, -INFINITY, -alpha);
                 board.unmake_move();
 
                 let Some(score) = maybe_score.map(|s| -s) else {
-                    break;
+                    break 'deepening;
                 };
 
                 if score > best_score {
                     best_score = score;
-                    iteration_best_move = Some(mv);
+                    best_move = Some(mv);
                 }
 
                 alpha = score.max(alpha);
-            }
-
-            if iteration_best_move.is_some() {
-                best_move = iteration_best_move
-            }
-
-            if self.stopped {
-                break;
             }
         }
 
