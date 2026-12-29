@@ -45,6 +45,7 @@ pub struct ChessBoard {
     all_pieces_bitboard: Bitboard,
     undo_info_stack: Buffer<UndoInfo, MOVE_HISTORY_BUFFER_LEN>,
     hash: u64,
+    hashes: Buffer<u64, MOVE_HISTORY_BUFFER_LEN>,
 }
 
 impl ChessBoard {
@@ -90,6 +91,7 @@ impl ChessBoard {
             all_pieces_bitboard: all_white_bitboard | all_black_bitboard,
             undo_info_stack: Buffer::new(),
             hash: 0,
+            hashes: Buffer::new(),
         };
 
         board.hash = board.compute_hash();
@@ -111,6 +113,7 @@ impl ChessBoard {
             all_pieces_bitboard: Bitboard::default(),
             undo_info_stack: Buffer::new(),
             hash: 0,
+            hashes: Buffer::new(),
         };
 
         let mut total_parts: u8 = 0;
@@ -385,6 +388,26 @@ impl ChessBoard {
         self.hash
     }
 
+    #[inline(always)]
+    pub fn fifty_move_counter(&self) -> u8 {
+        self.fifty_move_counter
+    }
+
+    #[inline(always)]
+    pub fn is_repetition(&self) -> bool {
+        let Some(&current_hash) = self.hashes.last() else {
+            return false;
+        };
+
+        self.hashes
+            .iter()
+            .rev()
+            .take(self.fifty_move_counter as usize + 1)
+            .skip(2)
+            .step_by(2)
+            .any(|&h| h == current_hash)
+    }
+
     pub fn make_move(&mut self, piece_move: Move) {
         let from_square: Square = piece_move.from_square();
         let to_square: Square = piece_move.to_square();
@@ -472,6 +495,7 @@ impl ChessBoard {
         self.current_turn = !self.current_turn;
         self.hash ^= ZOBRIST_TABLE.side;
         self.history_of_moves.push(piece_move);
+        self.hashes.push(self.hash);
 
         debug_assert!(self.is_synchronized());
         debug_assert_eq!(self.hash, self.compute_hash())
@@ -484,6 +508,7 @@ impl ChessBoard {
             .expect("history_of_moves should be non-empty");
 
         let undo_info: UndoInfo = self.undo_info_stack.pop().expect("undo_info_stack should be non-empty");
+        self.hashes.pop();
 
         let from_square: Square = piece_move.from_square();
         let to_square: Square = piece_move.to_square();

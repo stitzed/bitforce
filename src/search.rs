@@ -132,6 +132,10 @@ impl<'a> Search<'a> {
             return None;
         }
 
+        if board.fifty_move_counter() >= 100 || board.is_repetition() {
+            return Some(0);
+        }
+
         if depth == 0 {
             return Some(ClassicEval::eval(board));
         }
