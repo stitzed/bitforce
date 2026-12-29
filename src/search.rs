@@ -121,14 +121,20 @@ impl<'a> Search<'a> {
         best_move
     }
 
-    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> Option<i32> {
-        self.nodes += 1;
+    fn should_stop(&mut self) -> bool {
+        let elapsed_ms: u128 = self.start.elapsed().as_millis();
 
-        if self.nodes.is_multiple_of(2048) && self.start.elapsed().as_millis() >= self.time_budget as u128 {
+        if self.nodes.is_multiple_of(2048) && elapsed_ms >= self.time_budget as u128 {
             self.stopped = true;
         }
 
-        if self.stopped {
+        self.stopped
+    }
+
+    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> Option<i32> {
+        self.nodes += 1;
+
+        if self.should_stop() {
             return None;
         }
 
