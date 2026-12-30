@@ -18,13 +18,9 @@ pub enum UciCommand<'a> {
     Uci,
     IsReady,
     Position { fen: Option<&'a str>, moves: &'a str },
-    Go(GoCommand),
-    Quit,
-}
-
-pub enum GoCommand {
+    Go(GoParams),
     Perft(Option<u8>),
-    Search(GoParams),
+    Quit,
 }
 
 #[derive(Default)]
@@ -74,15 +70,13 @@ impl<'a> UciCommand<'a> {
 
                         "perft" => {
                             let depth: Option<u8> = args.next().and_then(|d| d.parse().ok());
-                            let perft: GoCommand = GoCommand::Perft(depth);
-                            return Some(Self::Go(perft));
+                            return Some(Self::Perft(depth));
                         }
                         _ => {}
                     }
                 }
 
-                let search: GoCommand = GoCommand::Search(go_params);
-                Some(Self::Go(search))
+                Some(Self::Go(go_params))
             }
             "quit" => Some(Self::Quit),
             _ => None,
@@ -107,9 +101,9 @@ impl<W: Write> UciProtocol<W> {
         }
     }
 
-    fn send(&mut self, line: &str) {
-        writeln!(self.out, "{line}").expect("failed to write");
-        self.out.flush().expect("failed to flush")
+    fn send(out: &mut W, line: &str) {
+        writeln!(out, "{line}").expect("failed to write");
+        out.flush().expect("failed to flush")
     }
 
     pub fn run(&mut self) {
@@ -137,59 +131,61 @@ impl<W: Write> UciProtocol<W> {
     pub fn handle(&mut self, cmd: UciCommand) {
         match cmd {
             UciCommand::Uci => {
-                self.send(&format!("id name {}", ENGINE_NAME));
-                self.send("id author stitzed");
-                self.send("uciok")
+                Self::send(&mut self.out, &format!("id name {}", ENGINE_NAME));
+                Self::send(&mut self.out, "id author stitzed");
+                Self::send(&mut self.out, "uciok")
             }
-            UciCommand::IsReady => self.send("readyok"),
+            UciCommand::IsReady => Self::send(&mut self.out, "readyok"),
             UciCommand::Position { fen, moves } => {
                 if let Some(b) = Self::build_board(fen, moves) {
                     self.board = b
                 }
             }
-            UciCommand::Go(command) => match command {
-                GoCommand::Perft(depth) => {
-                    let start: Instant = Instant::now();
-                    let d: u8 = depth.unwrap_or(MAX_DEPTH);
-                    let total_nodes: u64 = perft_divide(&mut self.board, d, |mv, n| println!("{mv}: {n}"));
-                    let elapsed: Duration = start.elapsed();
+            UciCommand::Go(params) => {
+                let mut search: Search = Search::new(params.depth.unwrap_or(MAX_DEPTH), &mut self.transposition_table);
 
-                    println!();
-                    println!("Nodes searched: {total_nodes}");
+                let (time, increment) = match self.board.current_turn() {
+                    Color::White => (params.white_time, params.white_increment),
+                    Color::Black => (params.black_time, params.black_increment),
+                };
 
-                    let ms: u64 = elapsed.as_millis() as u64;
-                    let nps: u64 = (total_nodes as f64 / elapsed.as_secs_f64()) as u64;
+                let time_budget: u32 = match (params.move_time, time, increment) {
+                    (Some(move_time), _, _) => move_time.saturating_sub(30),
+                    (None, Some(time), increment) => time / 20 + increment.unwrap_or(0) / 2,
+                    (None, None, _) => u32::MAX,
+                };
 
-                    println!("info string time {ms} nps {nps}")
-                }
-                GoCommand::Search(params) => {
-                    let mut search: Search =
-                        Search::new(params.depth.unwrap_or(MAX_DEPTH), &mut self.transposition_table);
-
-                    let (time, increment) = match self.board.current_turn() {
-                        Color::White => (params.white_time, params.white_increment),
-                        Color::Black => (params.black_time, params.black_increment),
-                    };
-
-                    let time_budget: u32 = match (params.move_time, time, increment) {
-                        (Some(move_time), _, _) => move_time.saturating_sub(30),
-                        (None, Some(time), increment) => time / 20 + increment.unwrap_or(0) / 2,
-                        (None, None, _) => u32::MAX,
-                    };
-
-                    let best_move: Option<Move> = search.find_best_move(&mut self.board, time_budget, |search_info| {
-                        println!(
+                let best_move: Option<Move> = search.find_best_move(&mut self.board, time_budget, |search_info| {
+                    Self::send(
+                        &mut self.out,
+                        &format!(
                             "info depth {} nodes {} score {}",
                             search_info.depth, search_info.nodes, search_info.best_score,
-                        )
-                    });
+                        ),
+                    )
+                });
 
-                    match best_move {
-                        Some(mv) => self.send(&format!("bestmove {mv}")),
-                        None => self.send("bestmove 0000"),
-                    }
+                match best_move {
+                    Some(mv) => Self::send(&mut self.out, &format!("bestmove {mv}")),
+                    None => Self::send(&mut self.out, "bestmove 0000"),
                 }
-            },
+            }
+            UciCommand::Perft(depth) => {
+                let start: Instant = Instant::now();
+                let d: u8 = depth.unwrap_or(MAX_DEPTH);
+                let total_nodes: u64 = perft_divide(&mut self.board, d, |mv, n| {
+                    Self::send(&mut self.out, &format!("{mv}: {n}"))
+                });
+                let elapsed: Duration = start.elapsed();
+
+                Self::send(&mut self.out, "");
+                Self::send(&mut self.out, &format!("Nodes searched: {total_nodes}"));
+
+                let ms: u64 = elapsed.as_millis() as u64;
+                let nps: u64 = (total_nodes as f64 / elapsed.as_secs_f64()) as u64;
+
+                Self::send(&mut self.out, &format!("info string time {ms} nps {nps}"))
+            }
             UciCommand::Quit => {}
         }
     }
