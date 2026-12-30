@@ -43,7 +43,6 @@ pub struct SearchInfo {
 }
 
 pub struct Search<'a> {
-    start_depth: u8,
     transposition_table: &'a mut TranspositionTable,
     nodes: u64,
     time_budget: u32,
@@ -53,9 +52,8 @@ pub struct Search<'a> {
 }
 
 impl<'a> Search<'a> {
-    pub fn new(start_depth: u8, tt: &'a mut TranspositionTable) -> Self {
+    pub fn new(tt: &'a mut TranspositionTable) -> Self {
         Self {
-            start_depth,
             transposition_table: tt,
             nodes: 0,
             time_budget: 0,
@@ -72,6 +70,7 @@ impl<'a> Search<'a> {
     pub fn find_best_move<F: FnMut(&SearchInfo)>(
         &mut self,
         board: &mut ChessBoard,
+        max_depth: u8,
         time_budget: u32,
         mut on_depth: F,
     ) -> Option<Move> {
@@ -83,7 +82,7 @@ impl<'a> Search<'a> {
 
         let mut best_move: Option<Move> = None;
 
-        'deepening: for d in 1..=self.start_depth {
+        'deepening: for d in 1..=max_depth {
             let best_move_index: Option<usize> = best_move.and_then(|bm| moves.iter().position(|&m| m == bm));
 
             if let Some(i) = best_move_index {
@@ -95,7 +94,7 @@ impl<'a> Search<'a> {
 
             for mv in moves {
                 board.make_move(mv);
-                let maybe_score: Option<i32> = self.alpha_beta(board, d - 1, -INFINITY, -alpha);
+                let maybe_score: Option<i32> = self.alpha_beta(board, d - 1, 1, -INFINITY, -alpha);
                 board.unmake_move();
 
                 let Some(score) = maybe_score.map(|s| -s) else {
@@ -131,7 +130,7 @@ impl<'a> Search<'a> {
         self.stopped
     }
 
-    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, mut alpha: i32, mut beta: i32) -> Option<i32> {
+    fn alpha_beta(&mut self, board: &mut ChessBoard, depth: u8, ply: u8, mut alpha: i32, mut beta: i32) -> Option<i32> {
         self.nodes += 1;
 
         if self.should_stop() {
@@ -153,7 +152,7 @@ impl<'a> Search<'a> {
 
         if moves.is_empty() {
             return if board.is_in_check(board.current_turn()) {
-                Some(-MATE_SCORE + (self.start_depth - depth) as i32)
+                Some(-MATE_SCORE + ply as i32)
             } else {
                 Some(0)
             };
@@ -186,7 +185,7 @@ impl<'a> Search<'a> {
 
         for mv in moves {
             board.make_move(mv);
-            let maybe_score: Option<i32> = self.alpha_beta(board, depth - 1, -beta, -alpha);
+            let maybe_score: Option<i32> = self.alpha_beta(board, depth - 1, ply + 1, -beta, -alpha);
             board.unmake_move();
 
             let score: i32 = -maybe_score?;

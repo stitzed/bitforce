@@ -142,7 +142,7 @@ impl<W: Write> UciProtocol<W> {
                 }
             }
             UciCommand::Go(params) => {
-                let mut search: Search = Search::new(params.depth.unwrap_or(MAX_DEPTH), &mut self.transposition_table);
+                let mut search: Search = Search::new(&mut self.transposition_table);
 
                 let (time, increment) = match self.board.current_turn() {
                     Color::White => (params.white_time, params.white_increment),
@@ -155,15 +155,20 @@ impl<W: Write> UciProtocol<W> {
                     (None, None, _) => u32::MAX,
                 };
 
-                let best_move: Option<Move> = search.find_best_move(&mut self.board, time_budget, |search_info| {
-                    Self::send(
-                        &mut self.out,
-                        &format!(
-                            "info depth {} nodes {} score {}",
-                            search_info.depth, search_info.nodes, search_info.best_score,
-                        ),
-                    )
-                });
+                let best_move: Option<Move> = search.find_best_move(
+                    &mut self.board,
+                    params.depth.unwrap_or(MAX_DEPTH),
+                    time_budget,
+                    |search_info| {
+                        Self::send(
+                            &mut self.out,
+                            &format!(
+                                "info depth {} nodes {} score {}",
+                                search_info.depth, search_info.nodes, search_info.best_score,
+                            ),
+                        )
+                    },
+                );
 
                 match best_move {
                     Some(mv) => Self::send(&mut self.out, &format!("bestmove {mv}")),
