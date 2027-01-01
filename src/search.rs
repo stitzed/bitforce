@@ -8,6 +8,26 @@ use crate::eval::{ClassicEval, Evaluable};
 use crate::piece_move::Move;
 use crate::transposition_table::{Bound, TTEntry, TranspositionTable};
 
+fn mate_to_tt(score: i32, ply: u8) -> i32 {
+    if score >= MATE_SCORE - MAX_PLY as i32 {
+        score + ply as i32
+    } else if score <= -(MATE_SCORE - MAX_PLY as i32) {
+        score - ply as i32
+    } else {
+        score
+    }
+}
+
+fn mate_from_tt(score: i32, ply: u8) -> i32 {
+    if score >= MATE_SCORE - MAX_PLY as i32 {
+        score - ply as i32
+    } else if score <= -(MATE_SCORE - MAX_PLY as i32) {
+        score + ply as i32
+    } else {
+        score
+    }
+}
+
 const INFINITY: i32 = 64_000;
 const MATE_SCORE: i32 = 32_000;
 const MAX_PLY: u8 = 128;
@@ -19,7 +39,7 @@ pub enum Score {
 
 impl From<i32> for Score {
     fn from(score: i32) -> Self {
-        if score.abs() > MATE_SCORE - MAX_PLY as i32 {
+        if score.abs() >= MATE_SCORE - MAX_PLY as i32 {
             Score::Mate((MATE_SCORE - score.abs() + 1) / 2 * score.signum())
         } else {
             Score::Centipawns(score)
@@ -160,16 +180,18 @@ impl<'a> Search<'a> {
 
         if let Some(entry) = self.transposition_table.probe(board.hash()) {
             if entry.depth >= depth {
+                let score: i32 = mate_from_tt(entry.score, ply);
+
                 match entry.bound {
-                    Some(Bound::Lower) => alpha = alpha.max(entry.score),
-                    Some(Bound::Upper) => beta = beta.min(entry.score),
+                    Some(Bound::Lower) => alpha = alpha.max(score),
+                    Some(Bound::Upper) => beta = beta.min(score),
                     None => {
-                        return Some(entry.score);
+                        return Some(score);
                     }
                 }
 
                 if alpha >= beta {
-                    return Some(entry.score);
+                    return Some(score);
                 }
             }
 
@@ -214,7 +236,7 @@ impl<'a> Search<'a> {
             board.hash(),
             depth,
             bound,
-            best_score,
+            mate_to_tt(best_score, ply),
             if bound == Some(Bound::Upper) { None } else { best_move },
         );
 
