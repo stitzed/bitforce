@@ -1,7 +1,4 @@
-# BitForce - a UCI chess engine written in Rust from scratch.
-
-> **Status:** early development (`v0.1.0`). Move generation is complete and verified with perft.
-> Search and evaluation are basic and still being worked on.
+# bitforce - a UCI chess engine written in Rust from scratch.
 
 ## Features
 
@@ -14,91 +11,64 @@
 - **Compact 32-bit move encoding**
 - **Make / unmake move** with castling rights and en passant tracking
 - **Perft** with bulk counting at the leaf level
-- **Search** — negamax with [alpha-beta pruning](https://chessprogramming.org/Alpha-Beta), fixed depth, mate-distance scoring
-- **Evaluation** — material only (`ClassicEval`)
+- **Search** — negamax with [alpha-beta pruning](https://chessprogramming.org/Alpha-Beta),
+  [iterative deepening](https://chessprogramming.org/Iterative_Deepening), time management and mate-distance scoring
+- **Transposition table** (512 MB) with [Zobrist hashing](https://chessprogramming.org/Zobrist_Hashing), the stored
+  best move is searched first
+- **Draw detection** — repetitions and the 50-move rule
+- **Evaluation** — [tapered](https://chessprogramming.org/Tapered_Eval) material and piece-square tables with
+  [PeSTO](https://chessprogramming.org/PeSTO%27s_Evaluation_Function) values
 - **UCI protocol**
 - Stack-allocated move buffers via [`primitive-buffer`](https://crates.io/crates/primitive-buffer), move
   generation does not allocate on the heap
-
-## Building
-
-Building requires **Rust 1.85 or newer**:
-
-```sh
-cargo build --release
-```
-
-The binary is placed at `target/release/bitforce`.
 
 ## Usage
 
 BitForce speaks UCI over stdin/stdout, so you can plug it into any UCI-compatible GUI.
 
-You can also talk to it directly:
-
-```sh
-cargo run --release
-```
-
 ```text
 uci
-id name BitForce
+id name bitforce v0.2.0
 id author stitzed
 uciok
 isready
 readyok
 position startpos moves e2e4 e7e5
 go depth 5
+info depth 1 nodes <n> score cp <x>
+...
 bestmove <move>
 quit
 ```
 
 ### Supported UCI commands
 
-| Command                                      | Notes                                         |
-| -------------------------------------------- | --------------------------------------------- |
-| `uci`                                        | Replies with engine name, author and `uciok`  |
-| `isready`                                    | Replies with `readyok`                        |
-| `position startpos [moves ...]`              | Moves in long algebraic notation (`e2e4`, `e7e8q`) |
-| `position fen <FEN> [moves ...]`             |                                               |
-| `go [depth N]`                               | Fixed-depth search, depth defaults to `6`     |
-| `quit`                                       | Exits                                         |
+| Command                                          | Notes                                                      |
+| ------------------------------------------------ | -----------------------------------------------------------|
+| `uci`                                            | Replies with engine name, author and `uciok`               |
+| `isready`                                        | Replies with `readyok`                                     |
+| `ucinewgame`                                     | Resets the board and clears the transposition table        |
+| `position startpos [moves ...]`                  | Sets start position with moves in LAN (`e2e4`, `e7e8q`)    |
+| `position fen <FEN> [moves ...]`                 | Sets position from FEN with moves in LAN (`e2e4`, `e7e8q`) |
+| `go [depth N]`                                   | Searches to depth `N`, defaults to `64`                    |
+| `go movetime <ms>`                               | Time limit per move, minus a 30 ms safety margin           |
+| `go wtime <ms> btime <ms> [winc <ms> binc <ms>]` | Uses 1/20 of the remaining time plus half the increment    |
+| `go perft N`                                     | Perft with per-move node counts (non-standard)             |
+| `quit`                                           | Exits                                                      |
+
+During the search the engine prints `info depth ... nodes ... score cp/mate ...` after each completed depth.
 
 ### Current limitations
 
-- No time management: `go wtime/btime/movetime/infinite` are not supported, only `go depth N`
-- No `stop`, `setoption` or `ucinewgame`
-- No `info` output during search, only the final `bestmove`
-- No transposition table, move ordering or quiescence search yet
+- No `stop` or `setoption`, and `go infinite` cannot be interrupted
+- `info` output has no `pv`, `time` or `nps`
+- No quiescence search, move ordering is limited to the best move found earlier
 
 ## Testing and benchmarks
 
 ```sh
-cargo test                      # perft checks (start position depth 5, Kiwipete depth 4)
-cargo test -- --ignored         # slower, deeper perft checks (start position depth 6, Kiwipete depth 5)
-cargo bench                     # perft speed benchmark (criterion)
+cargo test     # perft checks (start position up to depth 6, Kiwipete up to depth 5)
+cargo bench    # perft speed benchmark (criterion)
 ```
 
 Tests are compiled with the `release` profile, since perft is far too slow in debug mode.
-
-## Project structure
-
-```text
-src/
-├── main.rs          # entry point, runs the UCI loop
-├── lib.rs           # library crate root
-├── uci.rs           # UCI command parsing and handling
-├── board.rs         # ChessBoard: state, FEN, make/unmake
-├── board/movegen.rs # attack generation and legal move generation
-├── bitboard.rs      # Bitboard type, compile-time masks and lookup tables
-├── castle.rs        # castling rights and masks
-├── piece.rs         # Color, Kind, Piece
-├── piece_move.rs    # Move encoding
-├── square.rs        # Square (newtype over u8)
-├── search.rs        # alpha-beta search
-├── eval.rs          # position evaluation
-├── perft.rs         # perft
-└── errors.rs        # error types
-benches/nps.rs       # perft benchmark
-tests/perft.rs       # perft correctness tests
-```
