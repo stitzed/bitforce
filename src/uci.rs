@@ -17,6 +17,7 @@ const MAX_DEPTH: u8 = 64;
 pub enum UciCommand<'a> {
     Uci,
     IsReady,
+    UciNewGame,
     Position { fen: Option<&'a str>, moves: &'a str },
     Go(GoParams),
     Perft(Option<u8>),
@@ -40,6 +41,7 @@ impl<'a> UciCommand<'a> {
         let command: Option<Self> = match args.next()? {
             "uci" => Some(Self::Uci),
             "isready" => Some(Self::IsReady),
+            "ucinewgame" => Some(Self::UciNewGame),
             "position" => {
                 let rest: &str = cmd.strip_prefix("position")?.trim();
 
@@ -136,6 +138,10 @@ impl<W: Write> UciProtocol<W> {
                 Self::send(&mut self.out, "uciok")
             }
             UciCommand::IsReady => Self::send(&mut self.out, "readyok"),
+            UciCommand::UciNewGame => {
+                self.board = ChessBoard::new();
+                self.transposition_table = TranspositionTable::new(512);
+            }
             UciCommand::Position { fen, moves } => {
                 if let Some(b) = Self::build_board(fen, moves) {
                     self.board = b
